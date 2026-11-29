@@ -20,7 +20,8 @@
          t_shen_partial_application/1,
          t_shen_send_receive/1,
          t_shen_trap_error/1,
-         t_shen_kernel_43_1/1,
+         t_shen_kernel/1,
+         t_shen_dictionary/1,
          t_shen_character_io/1]).
 
 -include_lib("common_test/include/ct.hrl").
@@ -44,7 +45,8 @@ groups() ->
                t_shen_partial_application,
                t_shen_send_receive,
                t_shen_trap_error,
-               t_shen_kernel_43_1,
+               t_shen_kernel,
+               t_shen_dictionary,
                t_shen_character_io]}].
 
 suite() ->
@@ -159,10 +161,12 @@ t_shen_registered(_Config) ->
   1 = shen("(arity erl.tuple)"),
   true = is_function(shen("(fn erl.apply)")).
 
-%% Boot runs ShenOSKernel 43.4's shen.initialise: version, the dict-backed
+%% Boot runs the selected kernel's shen.initialise: version, the dict-backed
 %% property store, and fn on a function redefined with zero arity.
-t_shen_kernel_43_1(_Config) ->
-  {string, "43.4"} = shen("(version)"),
+t_shen_kernel(_Config) ->
+  %% make ct exports SHEN_KERNEL, the version ebin/ was just built with.
+  Version = os:getenv("SHEN_KERNEL", "43.7"),
+  {string, Version} = shen("(version)"),
   5 = shen("(do (put shen-erl-test colour 5) (get shen-erl-test colour))"),
   4 = shen("((fn +) 1 3)"),
   shen("(define shen-erl-zero X -> X)"),
@@ -170,6 +174,24 @@ t_shen_kernel_43_1(_Config) ->
   shen("(define shen-erl-zero -> 7)"),
   0 = shen("(arity shen-erl-zero)"),
   7 = shen("(fn shen-erl-zero)").
+
+%% The property store is the port's ETS dictionary, not dict.kl's buckets
+%% (whose indexing rule differs between kernels).  Writes through the kernel's
+%% put/unput must be visible to the native primitives, and the reverse.
+t_shen_dictionary(_Config) ->
+  Keys = [alpha, beta, gamma, delta, epsilon, zeta, eta, theta],
+  Props = shen_erl_kl_primitives:value('*property-vector*'),
+  [begin
+     p = shen(lists:concat(["(put ", Key, " colour p)"])),
+     [[colour | p]] = shen_erl_kl_overrides:'shen.<-dict'(Props, Key)
+   end || Key <- Keys],
+  shen(lists:concat(["(unput ", hd(Keys), " colour)"])),
+  [] = shen_erl_kl_overrides:'shen.<-dict'(Props, hd(Keys)),
+  shen_erl_kl_overrides:'shen.dict->'(Props, native, [[colour | 6]]),
+  6 = shen("(get native colour)"),
+  shen_erl_kl_overrides:'shen.dict->'(Props, 'native-fn', [[arity | 3]]),
+  3 = shen("(arity native-fn)"),
+  found = shen("(let D (shen.dict 5) (do (put k p found D) (get k p D)))").
 
 t_shen_character_io(_Config) ->
   1 = shen("(arity char-stream?)"),

@@ -1,7 +1,7 @@
 # shen-erl
 
-`shen-erl` is an Erlang/BEAM implementation of Shen. It tracks Shen 43.4 and
-boots the community ShenOSKernel 43.4 release unmodified, including the
+`shen-erl` is an Erlang/BEAM implementation of Shen. It boots the community
+ShenOSKernel 43.7 release (the default) or 43.4, unmodified, including the
 portable launcher and feature extensions shared by the other maintained Shen
 ports. See [KERNEL.md](KERNEL.md) for exact provenance.
 
@@ -19,9 +19,39 @@ make
 ```
 
 The build downloads the checksum-pinned kernel archive (or uses
-`SHEN_KERNEL_ARCHIVE=/path/to/ShenOSKernel-43.4.tar.gz`), compiles the KLambda
-modules to BEAM, and writes `bin/shen-erl`. The launcher locates its `ebin`
+`SHEN_KERNEL_ARCHIVE=/path/to/ShenOSKernel-<version>.tar.gz`), compiles the
+KLambda modules to BEAM, and writes `bin/shen-erl`. The launcher locates its `ebin`
 directory automatically; `SHEN_ERL_ROOTDIR` remains available as an override.
+
+## Choosing a kernel
+
+| `SHEN_KERNEL` | Kernel |
+| --- | --- |
+| `43.7` (default) | ShenOSKernel 43.7 |
+| `43.4` | ShenOSKernel 43.4 |
+
+```sh
+make                      # 43.7
+make SHEN_KERNEL=43.4     # or: SHEN_KERNEL=43.4 make
+```
+
+The kernel is compiled into `ebin/`, so `SHEN_KERNEL` is a build variable only:
+setting it when running `bin/shen-erl` has no effect, and `(version)` reports
+the kernel the build used. Each `make` rebuilds the kernel modules for the
+selected version, so pass the same value to `make ct` and `make shen-tests`
+(without it they rebuild with the default). An unknown version stops the build
+and lists the supported ones.
+
+To add a kernel release:
+
+1. Add `kernels/<version>/pin.mk` with the SHA-256 of
+   `ShenOSKernel-<version>.tar.gz`. This is the list of supported versions.
+2. Diff its `klambda/` against the previous release, and update the module list
+   in the `Makefile` and `src/shen_erl_kl_compiler.erl`, and any override in
+   `src/shen_erl_kl_overrides.erl`, as the diff requires.
+3. Set `DEFAULT_KERNEL` in the `Makefile` (and the fallback in
+   `test/shen_erl_interop_SUITE.erl`) if it becomes the default, then run
+   `make ct` and `make shen-tests` for every supported version.
 
 ## Running
 
@@ -124,7 +154,9 @@ make docker-dialyze
 make shen-tests
 ```
 
-This runs the ShenOSKernel 43.4 kernel test suite.
+This runs the kernel test suite shipped with the selected release
+(`make shen-tests SHEN_KERNEL=43.4` for 43.4).
+
 ## Optional Nix environment
 
 Nix is optional; the normal shen-erl build and launcher commands continue to work
