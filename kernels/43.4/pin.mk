@@ -1,0 +1,2 @@
+# ShenOSKernel 43.4: tag shen-43.4, commit f34b307b490880eedcfe1f5e5d3cc24ca3d2602e
+KERNEL_SHA256 = 15e7972e6bf0cd65d37c2eba85750b8839d2dbadda41027eae0c88e5017a2756

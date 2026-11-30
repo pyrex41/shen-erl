@@ -1,14 +1,22 @@
 BASE_DIR = $(shell pwd)
 
-SHENVERSION = 43.4
+## The kernel: a community ShenOSKernel release from Shen-Language/shen-sources,
+## used wholesale and pinned by checksum (see KERNEL.md).  Each supported
+## release is a directory kernels/<version>/ holding its pin.  The kernel is
+## compiled into ebin/, so SHEN_KERNEL=<version> selects it at build time.  Set
+## SHEN_KERNEL_ARCHIVE=/path/to/ShenOSKernel-<version>.tar.gz to use a local copy.
+DEFAULT_KERNEL = 43.7
+SUPPORTED_KERNELS := $(sort $(patsubst kernels/%/pin.mk,%,$(wildcard kernels/*/pin.mk)))
+SHEN_KERNEL ?= $(DEFAULT_KERNEL)
+ifneq ($(words $(SHEN_KERNEL))-$(filter $(SUPPORTED_KERNELS),$(SHEN_KERNEL)),1-$(strip $(SHEN_KERNEL)))
+$(error unsupported SHEN_KERNEL '$(SHEN_KERNEL)'; supported versions: $(SUPPORTED_KERNELS))
+endif
+export SHEN_KERNEL
+include kernels/$(SHEN_KERNEL)/pin.mk
 
-## The kernel: the community ShenOSKernel release from Shen-Language/shen-sources,
-## used wholesale and pinned by checksum (see KERNEL.md).  Set
-## SHEN_KERNEL_ARCHIVE=/path/to/ShenOSKernel-43.4.tar.gz to use a local copy.
-KERNEL_DISTDIR = ShenOSKernel-$(SHENVERSION)
+KERNEL_DISTDIR = ShenOSKernel-$(SHEN_KERNEL)
 KERNEL_ARCHIVE = $(KERNEL_DISTDIR).tar.gz
-KERNEL_URL = https://github.com/Shen-Language/shen-sources/releases/download/shen-$(SHENVERSION)/$(KERNEL_ARCHIVE)
-KERNEL_SHA256 = 15e7972e6bf0cd65d37c2eba85750b8839d2dbadda41027eae0c88e5017a2756
+KERNEL_URL = https://github.com/Shen-Language/shen-sources/releases/download/shen-$(SHEN_KERNEL)/$(KERNEL_ARCHIVE)
 
 ## Kernel modules compiled to BEAM.  stlib.kl (the precompiled standard
 ## library) is not booted.  The namespaces and type-annotations extensions are
@@ -30,7 +38,7 @@ BINDIR = bin
 EBINDIR = ebin
 SRCDIR = src
 INCDIR = include
-KLSRCDIR = kl
+KLSRCDIR = kl/$(SHEN_KERNEL)
 
 CSRCS = $(notdir $(wildcard $(CSRCDIR)/*.c))
 BINS = $(CSRCS:.c=)
@@ -85,8 +93,8 @@ clean:
 
 .PHONY: distclean
 distclean: clean
-	rm -rf $(KERNEL_DISTDIR) $(KERNEL_ARCHIVE) $(KERNEL_ARCHIVE).part
-	rm -rf $(KLSRCDIR)
+	rm -rf $(addprefix ShenOSKernel-, $(SUPPORTED_KERNELS)) ShenOSKernel-*.tar.gz ShenOSKernel-*.tar.gz.part
+	rm -rf kl
 	rm -f $(SRCDIR)/shen_erl_kl_scan.erl $(SRCDIR)/shen_erl_kl_parse.erl
 	rm -f .*.plt
 
@@ -107,18 +115,21 @@ erlc-compile: $(EBINDIR)/shen_erl_kl_scan.beam $(EBINDIR)/shen_erl_kl_parse.beam
 .PHONY: shen-kl
 shen-kl: $(EXE) $(KLSRCDIR)
 	@$(INSTALL_DIR) $(EBINDIR)
+	rm -f $(EBINDIR)/kl_*.beam
 	SHEN_ERL_ROOTDIR=$(BASE_DIR) $(BINDIR)/$(EXE) --kl $(addprefix $(KLSRCDIR)/, $(KL_SRCS)) --output-dir $(EBINDIR)
 
 ## Tests
+## test/shen is recopied every time so it always matches SHEN_KERNEL.
+.PHONY: test/shen
 test/shen: $(KERNEL_DISTDIR)
-	mkdir -p test
+	rm -rf test/shen
 	cp -R '$(KERNEL_DISTDIR)/tests' test/shen
 
 .PHONY: shen-tests
 shen-tests: shen-kl test/shen
 	SHEN_ERL_ROOTDIR=$(BASE_DIR) $(BINDIR)/$(EXE) --script scripts/run-shen-tests.shen
 
-ct: erlc-compile
+ct: shen-kl
 	@$(INSTALL_DIR) test/logs
 	erl -noshell -pa $(abspath $(EBINDIR)) -eval \
 	  'Result = ct:run_test([{dir,"$(abspath test)"},{logdir,"$(abspath test/logs)"}]), io:format("CT_RESULT=~p~n", [Result]), case Result of {_Ok,0,_Skipped} -> halt(0); _ -> halt(1) end.'
