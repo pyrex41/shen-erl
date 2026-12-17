@@ -1,0 +1,26 @@
+{
+  "baseline": "43.7",
+  "digest": "55911dd95b719aa0eaeff8fbd926fcbbb9cfafab04dc01f6e283750b9461e487",
+  "stage": [
+    "python3",
+    "-B",
+    "port/bifrost/stage.py"
+  ],
+  "build": [
+    "sh",
+    "-ec",
+    "make SHEN_KERNEL_ARCHIVE=\"$BIFROST_ARCHIVE\" all"
+  ],
+  "certify": [
+    "make",
+    "shen-tests"
+  ],
+  "probe": [
+    "sh",
+    "-ec",
+    "SHEN_ERL_ROOTDIR=\"$PWD\" exec bin/shen-erl --script \"$0\""
+  ],
+  "paths": [
+    "kernels"
+  ]
+}
